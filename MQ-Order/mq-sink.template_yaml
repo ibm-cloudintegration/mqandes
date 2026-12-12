@@ -1,13 +1,15 @@
-apiVersion: eventstreams.ibm.com/v1
-kind: KafkaConnector
+apiVersion: platform.confluent.io/v1beta1
+kind: Connector
 metadata:
     name: {{NAMESPACE}}-mq-sink-connector
-    namespace: cp4i-eventstreams
-    labels:
-        eventstreams.ibm.com/cluster: kafka-connect-cluster
+    namespace: {{KAFKA_NAMESPACE}}
 spec:
     class: com.ibm.eventstreams.connect.mqsink.MQSinkConnector
-    config:
+    taskMax: 1
+    connectClusterRef:
+        name: {{CONNECT_CLUSTER}}
+        namespace: {{KAFKA_NAMESPACE}}
+    configs:
         topics: ORDERS.NEW
         mq.queue: PAYMENT.REQ
 
@@ -15,7 +17,7 @@ spec:
         mq.connection.name.list: {{QMInstance}}-ibm-mq.{{NAMESPACE}}.svc(1414)
         mq.channel.name: SYSTEM.DEF.SVRCONN
 
-        mq.message.body.jms: true
+        mq.message.body.jms: "true"
 
         mq.message.builder: com.ibm.eventstreams.connect.mqsink.builders.DefaultMessageBuilder
         key.converter: org.apache.kafka.connect.storage.StringConverter

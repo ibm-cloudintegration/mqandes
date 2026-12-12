@@ -1,14 +1,15 @@
-apiVersion: eventstreams.ibm.com/v1
-kind: KafkaConnector
+apiVersion: platform.confluent.io/v1beta1
+kind: Connector
 metadata:
   name: {{NAMESPACE}}-mq-order-connector
-  namespace: cp4i-eventstreams
-  labels:
-    eventstreams.ibm.com/cluster: kafka-connect-cluster
+  namespace: {{KAFKA_NAMESPACE}}
 spec:
   class: com.ibm.eventstreams.connect.mqsource.MQSourceConnector
-  tasksMax: 1
-  config:
+  taskMax: 1
+  connectClusterRef:
+    name: {{CONNECT_CLUSTER}}
+    namespace: {{KAFKA_NAMESPACE}}
+  configs:
     # the Kafka topic to produce to
     topic: {{TOPIC}}
     # the MQ queue to get messages from
@@ -18,10 +19,10 @@ spec:
     mq.connection.name.list: {{QMInstance}}-ibm-mq.{{NAMESPACE}}.svc(1414)
     mq.channel.name: SYSTEM.DEF.SVRCONN
     # format of the messages to transfer
-    mq.message.body.jms: true
+    mq.message.body.jms: "true"
     mq.record.builder: com.ibm.eventstreams.connect.mqsource.builders.JsonRecordBuilder
     key.converter: org.apache.kafka.connect.storage.StringConverter
     value.converter: org.apache.kafka.connect.json.JsonConverter
     # whether to send the schema with the messages
-    key.converter.schemas.enable: false
-    value.converter.schemas.enable: false
+    key.converter.schemas.enable: "false"
+    value.converter.schemas.enable: "false"

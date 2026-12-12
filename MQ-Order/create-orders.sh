@@ -131,10 +131,14 @@ echo "-------------------------------------------"
 echo "   Create your new order sink connector  "
 echo "-------------------------------------------"
 #
+# Connectors run in the Confluent Connect cluster ($CONNECT_CLUSTER in $KAFKA_NAMESPACE)
+# which talks to Kafka at $KAFKA_BOOTSTRAP
+#
+echo "Kafka bootstrap - $KAFKA_BOOTSTRAP  (namespace $KAFKA_NAMESPACE)"
 cat mq-sink.template_yaml |
-  sed -e "s#{{NAMESPACE}}#$NAMESPACE#g;" -e "s#{{QMName}}#$QMName#g" -e "s#{{QMInstance}}#$QMInstance#g" > mq-sink.yaml
+  sed -e "s#{{NAMESPACE}}#$NAMESPACE#g;" -e "s#{{QMName}}#$QMName#g" -e "s#{{QMInstance}}#$QMInstance#g" -e "s#{{KAFKA_NAMESPACE}}#$KAFKA_NAMESPACE#g" -e "s#{{CONNECT_CLUSTER}}#$CONNECT_CLUSTER#g" > mq-sink.yaml
           
-oc apply -f mq-sink.yaml  -n cp4i-eventstreams
+oc apply -f mq-sink.yaml  -n $KAFKA_NAMESPACE
 ##rm mq-sink.yaml
 
 echo "-------------------------------------------"
@@ -144,12 +148,20 @@ echo "-------------------------------------------"
 if [ $NAMESPACE == "cp4i-mq" ]
    then
     TOPIC="MYDEMO.ORDER.PAYMENT"
-    else 
+    else
     TOPIC="${NAMESPACE^^}.ORDER.PAYMENT"
   fi
 echo "Your topic name will be - $TOPIC"
-cat mq-source.template_yaml |
-  sed -e "s#{{NAMESPACE}}#$NAMESPACE#g" -e "s#{{TOPIC}}#$TOPIC#g"  -e "s#{{QMName}}#$QMName#g" -e "s#{{QMInstance}}#$QMInstance#g" > mq-source.yaml
+#
+# Confluent has auto.create.topics.enable=false so create the topic first
+#
+cat mq-topic.template_yaml |
+  sed -e "s#{{NAMESPACE}}#${NAMESPACE,,}#g" -e "s#{{TOPIC}}#$TOPIC#g" -e "s#{{KAFKA_NAMESPACE}}#$KAFKA_NAMESPACE#g" -e "s#{{KAFKA_CLUSTER}}#$KAFKA_CLUSTER#g" > mq-topic.yaml
 
-oc apply -f mq-source.yaml  -n cp4i-eventstreams
-##rm mq-sink.yaml 
+oc apply -f mq-topic.yaml  -n $KAFKA_NAMESPACE
+
+cat mq-source.template_yaml |
+  sed -e "s#{{NAMESPACE}}#$NAMESPACE#g" -e "s#{{TOPIC}}#$TOPIC#g"  -e "s#{{QMName}}#$QMName#g" -e "s#{{QMInstance}}#$QMInstance#g" -e "s#{{KAFKA_NAMESPACE}}#$KAFKA_NAMESPACE#g" -e "s#{{CONNECT_CLUSTER}}#$CONNECT_CLUSTER#g" > mq-source.yaml
+
+oc apply -f mq-source.yaml  -n $KAFKA_NAMESPACE
+##rm mq-sink.yaml
