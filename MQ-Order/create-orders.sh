@@ -1,16 +1,41 @@
 #!/bin/bash
 #
-# This is the spinner to show when things are being installed.  
+# This is the spinner to show when things are being installed.
+# Use start_spinner / stop_spinner (portable to macOS bash 3.2 and Linux).
 #
+spinner_pid=""
 spinner() {
+  local frames='-\|/'
   local i=0
-  local spinner=("-" "\\" "|" "/")
   while :; do
-    printf "${red}\b${spinner[i++]}"
-    sleep 0.1
-    ((i=i%4))
+    printf '%s\b%s' "${red}" "${frames:$i:1}"
+    i=$(( (i + 1) % 4 ))
+    sleep 0.2
   done
 }
+start_spinner() {
+  # Only animate on an interactive terminal (avoids hangs/garbage when piped or logged)
+  [ -t 1 ] || return 0
+  spinner &
+  spinner_pid=$!
+}
+# stop_spinner         - stop and erase the spinner (error paths / exit trap)
+# stop_spinner DONE    - stop the spinner and show a bold green DONE in its place (success paths)
+stop_spinner() {
+  if [ -n "$spinner_pid" ]; then
+    kill "$spinner_pid" > /dev/null 2>&1
+    wait "$spinner_pid" > /dev/null 2>&1   # reap it so the script never waits on it later
+    spinner_pid=""
+    if [ "$1" = "DONE" ]; then
+      printf '\b %s%sDONE%s' "${bold}" "${green}" "${textreset}"
+    else
+      printf '\b \b'
+    fi
+  fi
+}
+# Make sure the spinner never outlives the script (e.g. Ctrl-C or exit on error)
+trap 'stop_spinner' EXIT
+trap 'stop_spinner; exit 130' INT TERM
 if [ $# -eq 0 ]
   then
  echo " Missing your Namespace"
@@ -84,24 +109,24 @@ oc apply -f orders-new.yaml  -n $NAMESPACE > /dev/null 2>&1
 printf "[INFO] Install the ${bold}MQ instance ${normal}"
 #
 # Run the spinner in the background
-      spinner &
-      spinner_pid=$!          
-#             
+start_spinner
+#
     while true;
         do
            STATUS=`oc get QueueManager -n $NAMESPACE | grep ordersnew 2>&1`
            echo $STATUS | grep Running > /dev/null 2>&1
         if [ $? = 0 ]
          then
+          stop_spinner DONE
           echo ""
           echo "${green}[INFO]${textreset} MQ is ready"
           break;
-          else        
+          else
             sleep 5
         fi
         done
         # Kill the spinner process
-         kill $spinner_pid
+        stop_spinner
  #
 echo "-------------------------------------------"
 echo "   Create your payment app and deploy      "
@@ -112,17 +137,16 @@ if [ $? = 0 ]
      echo "${green}[INFO]${textreset}  ${bold}Payment App${normal} already installed"
      else
      {
-     printf " This will take a little time ..." 
+     printf " This will take a little time ..."
 #
 # Run the spinner in the background
 #
-      spinner &
-      spinner_pid=$!  
+start_spinner
 cd mq-app
 ./deploy.sh $NAMESPACE $QMInstance $QMName > /dev/null 2>&1
-echo "${textreset}"
-# Kill the spinner process
-  kill $spinner_pid
+# Stop the spinner process
+stop_spinner DONE
+echo ""
   cd ..
   }
   fi
@@ -135,6 +159,28 @@ echo "-------------------------------------------"
 # which talks to Kafka at $KAFKA_BOOTSTRAP
 #
 echo "Kafka bootstrap - $KAFKA_BOOTSTRAP  (namespace $KAFKA_NAMESPACE)"
+#
+# Start the sink from the latest message. auto.offset.reset only applies when the
+# consumer group has no committed offsets, so delete the connector and its group first.
+#
+SINK_CONNECTOR="$NAMESPACE-mq-sink-connector"
+SINK_GROUP="connect-$SINK_CONNECTOR"
+oc delete connector $SINK_CONNECTOR -n $KAFKA_NAMESPACE --ignore-not-found --wait=true > /dev/null 2>&1
+for attempt in 1 2 3 4 5 6 7 8 9 10 11 12
+  do
+    RESET=$(oc exec -n $KAFKA_NAMESPACE ${KAFKA_CLUSTER}-0 -c kafka -- kafka-consumer-groups --bootstrap-server $KAFKA_BOOTSTRAP --delete --group $SINK_GROUP 2>&1)
+    if echo "$RESET" | grep -q -i -E "successful|does not exist|GroupIdNotFound"
+      then
+        echo "${green}[INFO]${textreset} Sink consumer group $SINK_GROUP reset - starting from the latest message"
+        break
+      fi
+    if [ $attempt -eq 12 ]
+      then
+        echo "${yellow}[WARN]${textreset} Could not reset consumer group $SINK_GROUP - the sink may resume from its last offset"
+      else
+        sleep 5
+      fi
+  done
 cat mq-sink.template_yaml |
   sed -e "s#{{NAMESPACE}}#$NAMESPACE#g;" -e "s#{{QMName}}#$QMName#g" -e "s#{{QMInstance}}#$QMInstance#g" -e "s#{{KAFKA_NAMESPACE}}#$KAFKA_NAMESPACE#g" -e "s#{{CONNECT_CLUSTER}}#$CONNECT_CLUSTER#g" > mq-sink.yaml
           

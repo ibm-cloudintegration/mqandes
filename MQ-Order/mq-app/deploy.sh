@@ -2,7 +2,7 @@
 
 namespace=${1:-"cp4i-mq"}
 QMInstance=$2
-QMname=$3
+QMName=$3
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 cd $SCRIPT_DIR

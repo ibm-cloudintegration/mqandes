@@ -11,6 +11,8 @@ spec:
         namespace: {{KAFKA_NAMESPACE}}
     configs:
         topics: ORDERS.NEW
+        # start from the latest message when the consumer group has no committed offsets
+        consumer.override.auto.offset.reset: latest
         mq.queue: PAYMENT.REQ
 
         mq.queue.manager: {{QMName}}
