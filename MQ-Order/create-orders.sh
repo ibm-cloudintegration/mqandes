@@ -138,6 +138,7 @@ if [ $? = 0 ]
      else
      {
      printf " This will take a little time ..."
+     printf " [INFO] Installing payment app ..."
 #
 # Run the spinner in the background
 #
